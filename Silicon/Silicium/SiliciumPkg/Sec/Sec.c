@@ -17,6 +17,34 @@
 #include <Library/HobLib.h>
 
 #include "Sec.h"
+#ifdef FUXI_SHELL_EXPORT
+STATIC VOID FuxiReport (UINTN Reason) {
+  ArmDisableInterrupts ();
+  WriteBackInvalidateDataCacheRange ((VOID *)(UINTN)0xa8380000, 0x11000);
+  ArmDisableCachesAndMmu ();
+  ((VOID(*)(VOID *, UINTN))(UINTN)0xa8348000)((VOID *)(UINTN)0xa8380000, Reason);
+  CpuDeadLoop ();
+}
+VOID FuxiReportException (UINTN Type, UINTN Pc) {
+  volatile UINT64 *Detail = (volatile UINT64 *)(UINTN)0xa83800b0;
+  Detail[0]=Type;
+  Detail[1]=Pc;
+  __asm__ volatile ("mrs %0, esr_el1" : "=r"(Detail[2]));
+  __asm__ volatile ("mrs %0, far_el1" : "=r"(Detail[3]));
+  FuxiReport (0x455843);
+}
+STATIC __attribute__((noinline)) VOID FuxiStage (UINT32 Stage) {
+  *(volatile UINTN *)(UINTN)0xa83800a8 = (UINTN)FuxiReport;
+  *(volatile UINT32 *)(UINTN)0xa8380100 = Stage;
+  if (*(volatile UINT32 *)(UINTN)0xa83800a0 == Stage) FuxiReport(Stage);
+}
+#define FUXI_STAGE(n) FuxiStage(n)
+#else
+#define FUXI_STAGE(n) do {} while (0)
+#endif
+#ifdef FUXI_HOB_CHECK
+#include "FuxiHobDiagnostic.h"
+#endif
 
 // First argument (x0) of the previous stage, saved by ModuleEntryPoint.S
 extern UINT64  gSecEntryArg0;
@@ -91,8 +119,12 @@ EFI_STATUS
 InitializeMemory (VOID)
 {
   EFI_STATUS                    Status;
-  EFI_MEMORY_REGION_DESCRIPTOR  UefiMemoryRegion;
   EFI_HOB_HANDOFF_INFO_TABLE   *HobList;
+#ifdef FUXI_HOB_CHECK
+  UINTN UefiMemoryBase = FUXI_HOB_BASE;
+  UINTN UefiMemorySize = FUXI_HOB_SIZE;
+#else
+  EFI_MEMORY_REGION_DESCRIPTOR  UefiMemoryRegion;
 
   // Locate "DXE Heap" Memory Region
   LocateMemoryRegionByName ("DXE Heap", &UefiMemoryRegion);
@@ -108,9 +140,20 @@ InitializeMemory (VOID)
     return EFI_NOT_FOUND;
   }
 
+#endif
+
   // Initialize HOB List
   HobList = HobConstructor ((VOID *)UefiMemoryBase, UefiMemorySize, (VOID *)UefiMemoryBase, (VOID *)(UefiMemoryBase + UefiMemorySize));
+#ifdef FUXI_HOB_CHECK
+  FuxiCheckInitialHobs (HobList);
+#endif
   PrePeiSetHobList (HobList);
+#ifdef FUXI_SHELL_EXPORT
+  if (PrePeiGetHobList () != HobList || UefiMemoryBase != 0xa8400000 || UefiMemorySize != 0x02000000) {
+    return EFI_DEVICE_ERROR;
+  }
+#endif
+  FUXI_STAGE (4);
 
   // Initialize MMU & Memory HOBs
   Status = MemoryPeim (UefiMemoryBase, UefiMemorySize);
@@ -118,6 +161,7 @@ InitializeMemory (VOID)
     return Status;
   }
 
+  FUXI_STAGE (5);
   // Build Stack HOB
   BuildStackHob (FixedPcdGet64 (PcdCPUCoresStackBase), FixedPcdGet32 (PcdCPUCorePrimaryStackSize));
 
@@ -125,13 +169,42 @@ InitializeMemory (VOID)
 }
 
 STATIC
+#if defined (FUXI_SEC_MAIN) || defined (FUXI_PLATFORM_RETURN)
+__attribute__((noinline))
+#endif
 VOID
 SecMain (VOID)
 {
   EFI_STATUS Status;
 
-  // Do Platform Specific Initialization
+#ifndef FUXI_SEC_MAIN
   PlatformInitialize ();
+  FUXI_STAGE (2);
+#endif
+#if defined (FUXI_SEC_MAIN) || defined (FUXI_PLATFORM_RETURN)
+  // The fixed USB report has one 64-bit data word. Both addresses must fit
+  // in 32 bits on this board before packing the live PC and SP.
+  __asm__ volatile (
+    "adr x2, .\n"
+    "mov x1, sp\n"
+    "orr x3, x1, x2\n"
+    "lsr x3, x3, #32\n"
+    "cbnz x3, 1f\n"
+    "orr x1, x1, x2, lsl #32\n"
+    "adrp x0, gSecEntryArg0\n"
+    "ldr x0, [x0, :lo12:gSecEntryArg0]\n"
+#ifdef FUXI_PLATFORM_RETURN
+    "movz x16, #0\n"
+    "movk x16, #0xa835, lsl #16\n"
+#else
+    "movz x16, #0xc000\n"
+    "movk x16, #0xa834, lsl #16\n"
+#endif
+    "br x16\n"
+    "1: b 1b"
+    );
+  __builtin_unreachable ();
+#endif
 
 #ifndef MDEPKG_NDEBUG
   // Initialize Serial Port
@@ -151,6 +224,9 @@ SecMain (VOID)
   // Initialize Memory
   Status = InitializeMemory ();
   if (EFI_ERROR (Status)) {
+#ifdef FUXI_SHELL_EXPORT
+    FuxiReport ((UINT32)Status | 0xe0000000U);
+#endif
     return;
   }
 
@@ -179,6 +255,7 @@ SecMain (VOID)
 
   CheckHobList ();
 
+  FUXI_STAGE (6);
   // Run Library Cconstructors
   DEBUG ((EFI_D_WARN, "SEC: constructor debug\n"));
   BaseDebugLibSerialPortConstructor ();
@@ -191,6 +268,7 @@ SecMain (VOID)
   DEBUG ((EFI_D_WARN, "SEC: constructors done\n"));
   CheckHobList ();
 
+  FUXI_STAGE (7);
   // Decompress all FVs
   Status = DecompressFirstFv ();
   DEBUG ((EFI_D_WARN, "SEC: FV decompressed (%r)\n", Status));
@@ -199,6 +277,7 @@ SecMain (VOID)
     return;
   }
 
+  FUXI_STAGE (8);
   // Load DXE Core
   DEBUG ((EFI_D_WARN, "SEC: loading DXE core\n"));
   Status = LoadDxeCoreFromFv (NULL, 0);
@@ -210,6 +289,18 @@ SecMain (VOID)
 VOID
 SecEntry (VOID)
 {
+#if defined (FUXI_SEC_C_ENTRY)
+  // The packer checks that MOV x1, SP is the first instruction at SecEntry.
+  // x20 retains the original ABL device tree across the pre-C assembly.
+  __asm__ volatile (
+    "mov x1, sp\n"
+    "mov x0, x20\n"
+    "movz x16, #0x8000\n"
+    "movk x16, #0xa834, lsl #16\n"
+    "br x16"
+    );
+  __builtin_unreachable ();
+#endif
   // The previous stage ran with its caches on. Clean and invalidate them before anything else: the UEFI writes its HOB tables and heap with
   // the MMU and caches off, and lines the previous stage left would hide those writes (or be written back over them) once the caches are on.
   SecCleanInvalidateDataCacheAll ();
@@ -234,6 +325,7 @@ SecEntry (VOID)
   // Enable new Exception Vector Table
   ArmWriteVBar ((UINTN)SecVectorTable);
 
+  FUXI_STAGE (1);
   // Enter Main SEC Function
   SecMain ();
 }

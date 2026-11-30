@@ -13,6 +13,10 @@ SecCommonExceptionEntry (
   IN UINT32 Type,
   IN UINTN  LR)
 {
+#ifdef FUXI_SHELL_EXPORT
+  extern VOID FuxiReportException (UINTN, UINTN);
+  FuxiReportException (Type, LR);
+#endif
   CHAR8 Buffer[100];
   UINTN CharCount;
 

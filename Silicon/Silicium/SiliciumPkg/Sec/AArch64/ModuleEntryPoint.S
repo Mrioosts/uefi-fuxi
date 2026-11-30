@@ -19,6 +19,15 @@ ASM_FUNC (_ModuleEntryPoint)
   msr   SPSel, #1
   isb
 
+#ifdef FUXI_SEC_CHECKPOINT
+  // Return the PC of this instruction to the diagnostic USB reporter.
+  // x0 still contains ABL's FDT. No SEC stack or MMU has been installed.
+  adr   x1, .
+  movz  x16, #0x4000
+  movk  x16, #0xa830, lsl #16
+  br    x16
+#endif
+
   // Before the first store of this stage: clean and invalidate the data caches the previous stage filled (x0 is kept in x20).
   mov   x20, x0
   bl    ASM_PFX (SecCleanInvalidateDataCacheAll)

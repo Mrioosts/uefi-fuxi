@@ -181,6 +181,9 @@ def update_local_repo () -> bool:
     return True
 
 def compile_boot_shim (boot_shim_config: dict, fd_config: dict) -> bool:
+    if boot_shim_config.get ("in_place"):
+        # The checksum and the final header require the freshly built FD.
+        return True
     # Get FD Details
     fd_base = hex (fd_config.get ("base"))
     fd_size = hex (fd_config.get ("size"))
@@ -398,6 +401,10 @@ def create_payload_file (ctx: BuildContext, payload_config: dict, append_boot_sh
     return True
 
 def create_output_image (ctx: BuildContext, config_data: dict, append_boot_shim: bool) -> bool:
+    if config_data.get ("boot_shim", {}).get ("in_place"):
+        packer = get_device_package_path (ctx.device) / "Tools" / "pack_fd.py"
+        fd = BUILD_PATH / f"{ctx.device}Pkg" / f"{ctx.build_mode}_CLANGPDB" / "FV" / "SILICIUM_UEFI.fd"
+        return subprocess.run ([sys.executable, str (packer), str (fd), f"Mu-{ctx.device}.img"]).returncode == 0
     # Set Suffix Flag
     add_output_suffix = add_output_suffix = "status" in config_data and "model_count" in config_data["status"]
 
