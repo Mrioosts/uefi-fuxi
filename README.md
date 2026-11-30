@@ -2,6 +2,8 @@
 
 小米 13 标准版（fuxi，SM8550）的 UniXNU UEFI 移植，基于 uefi-sheng。以下记录对应 12 GB 真机、原厂 ABL、HyperOS `OS3.0.310.0.WMCCNXM` 和 iPhone 17 标准版的 `24A446` profile。启动方式是 `fastboot boot`，镜像加载到 RAM，保留当前 Android 槽位。
 
+目前还不能完整启动，请勿随意尝试！！！
+
 ## 在 WSL 打包
 
 以下命令在 Ubuntu 24.04 的 Bash 中执行。将 `UniXNU`、`UniXNU-fuxi`、`uefi-fuxi` 和本地输入目录 `fuxi-shell-inputs` 放在 `~/unixnu/` 下。构建使用 Python 3.11+、LLVM 18、`dtc`、`fdtput` 和已编译的 Mu BaseTools。UniXNU 工作树需要已准备好的 V57AP OS profile 和 SM8550 feed。
