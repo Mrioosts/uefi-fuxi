@@ -1,0 +1,125 @@
+diff --git a/MdeModulePkg/Core/Dxe/Dispatcher/Dispatcher.c b/MdeModulePkg/Core/Dxe/Dispatcher/Dispatcher.c
+index 4c9df94..78975e4 100644
+--- a/MdeModulePkg/Core/Dxe/Dispatcher/Dispatcher.c
++++ b/MdeModulePkg/Core/Dxe/Dispatcher/Dispatcher.c
+@@ -517,6 +517,13 @@ CoreDispatcher (
+           );
+         ASSERT (DriverEntry->ImageHandle != NULL);
+ 
++#ifdef FUXI_SHELL_EXPORT
++        volatile UINT32 *Count=(volatile UINT32 *)(UINTN)0xa83800d0;
++        ++*Count;
++        CopyMem ((VOID *)(UINTN)0xa83800d8, &DriverEntry->FileName, sizeof(EFI_GUID));
++        if (*(volatile UINT32 *)(UINTN)0xa83800a0 == 0x40 + *Count)
++          ((VOID (*)(UINTN))(*(volatile UINTN *)(UINTN)0xa83800a8))(0x40 + *Count);
++#endif
+         Status = CoreStartImage (DriverEntry->ImageHandle, NULL, NULL);
+ 
+         REPORT_STATUS_CODE_WITH_EXTENDED_DATA (
+diff --git a/MdeModulePkg/Core/Dxe/DxeMain/DxeMain.c b/MdeModulePkg/Core/Dxe/DxeMain/DxeMain.c
+index 3c20568..60aaa77 100644
+--- a/MdeModulePkg/Core/Dxe/DxeMain/DxeMain.c
++++ b/MdeModulePkg/Core/Dxe/DxeMain/DxeMain.c
+@@ -7,6 +7,15 @@ SPDX-License-Identifier: BSD-2-Clause-Patent
+ **/
+ 
+ #include "DxeMain.h"
++#ifdef FUXI_SHELL_EXPORT
++STATIC VOID FuxiDxeStage(UINT32 Stage) {
++  *(volatile UINT32 *)(UINTN)0xa8380100 = Stage;
++  if (*(volatile UINT32 *)(UINTN)0xa83800a0 == Stage)
++    ((VOID (*)(UINTN))(*(volatile UINTN *)(UINTN)0xa83800a8))(Stage);
++}
++#else
++#define FuxiDxeStage(x) do {} while (0)
++#endif
+ 
+ //
+ // DXE Core Global Variables for Protocols from PEI
+@@ -249,6 +258,7 @@ DxeMain (
+   //
+   // Setup the default exception handlers
+   //
++  FuxiDxeStage (9);
+   VectorInfoList = NULL;
+   GuidHob        = GetNextGuidHob (&gEfiVectorHandoffInfoPpiGuid, HobStart);
+   if (GuidHob != NULL) {
+@@ -261,6 +271,7 @@ DxeMain (
+   //
+   // Setup Exception Stack
+   //
++  FuxiDxeStage (10);
+   Status = InitializeSeparateExceptionStacks (NULL, NULL);
+   ASSERT_EFI_ERROR (Status);
+ 
+@@ -272,6 +283,7 @@ DxeMain (
+   //
+   // Initialize Memory Services
+   //
++  FuxiDxeStage (11);
+   CoreInitializeMemoryServices (&HobStart, &MemoryBaseAddress, &MemoryLength);
+ 
+   MemoryProfileInit (HobStart);
+@@ -279,6 +291,7 @@ DxeMain (
+   //
+   // Start the Handle Services.
+   //
++  FuxiDxeStage (12);
+   Status = CoreInitializeHandleServices ();
+   ASSERT_EFI_ERROR (Status);
+ 
+@@ -294,6 +307,7 @@ DxeMain (
+   //
+   // Initialize the Global Coherency Domain Services
+   //
++  FuxiDxeStage (13);
+   Status = CoreInitializeGcdServices (&HobStart, MemoryBaseAddress, MemoryLength);
+   ASSERT_EFI_ERROR (Status);
+ 
+@@ -472,6 +486,7 @@ DxeMain (
+   MemoryProfileInstallProtocol ();
+ 
+   CoreInitializeMemoryAttributesTable ();
++  FuxiDxeStage (14);
+   CoreInitializeMemoryProtection ();
+ 
+   //
+@@ -542,11 +557,13 @@ DxeMain (
+   //
+   // Initialize the DXE Dispatcher
+   //
++  FuxiDxeStage (15);
+   CoreInitializeDispatcher ();
+ 
+   //
+   // Invoke the DXE Dispatcher
+   //
++  FuxiDxeStage (16);
+   CoreDispatcher ();
+ 
+   //
+diff --git a/UefiCpuPkg/Library/CpuExceptionHandlerLib/AArch64/CpuExceptionHandlerLib.c b/UefiCpuPkg/Library/CpuExceptionHandlerLib/AArch64/CpuExceptionHandlerLib.c
+index 9116ba9..82d7f9b 100644
+--- a/UefiCpuPkg/Library/CpuExceptionHandlerLib/AArch64/CpuExceptionHandlerLib.c
++++ b/UefiCpuPkg/Library/CpuExceptionHandlerLib/AArch64/CpuExceptionHandlerLib.c
+@@ -258,6 +258,20 @@ CommonCExceptionHandler (
+   IN OUT EFI_SYSTEM_CONTEXT  SystemContext
+   )
+ {
++#ifdef FUXI_SHELL_EXPORT
++  // TimerDxe delivers ordinary IRQs through the GIC handler even during bring-up.
++  if (ExceptionType == EXCEPT_AARCH64_IRQ && mExceptionHandlers[ExceptionType] != NULL) {
++    mExceptionHandlers[ExceptionType](ExceptionType, SystemContext);
++    return;
++  }
++  volatile UINT64 *Detail = (volatile UINT64 *)(UINTN)0xa83800b0;
++  Detail[0]=ExceptionType;
++  Detail[1]=SystemContext.SystemContextAArch64->ELR;
++  Detail[2]=SystemContext.SystemContextAArch64->ESR;
++  Detail[3]=SystemContext.SystemContextAArch64->FAR;
++  ((VOID (*)(UINTN))(*(volatile UINTN *)(UINTN)0xa83800a8))(0x44584558);
++#endif
++
+   if ((UINTN)ExceptionType <= mMaxExceptionNumber) {
+     if (mExceptionHandlers[ExceptionType] != NULL) {
+       mExceptionHandlers[ExceptionType](ExceptionType, SystemContext);
