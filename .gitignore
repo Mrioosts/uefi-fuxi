@@ -1,12 +1,19 @@
-__pycache__
-.vscode
-Build
-Conf
-
+# EDK II workspace and firmware packaging outputs
+/Build/
+/Conf/
+/Mu-*.img
+/Mu-*.bin
 bootpayload.bin
-BootShim.bin
-BootShim.elf
-Platforms/Xiaomi/shengPkg/Include/BootResetCore.h
+/BootShim/BootShim.bin
+/BootShim/BootShim.elf
+/Platforms/Xiaomi/shengPkg/Include/BootResetCore.h
 
-Mu-*.*
+# Local device captures and stock firmware inputs
+/fuxi-shell-inputs/
+
+# Python and editor files
+__pycache__/
+*.pyc
+/.venv/
+.vscode/
 *:Zone.Identifier
