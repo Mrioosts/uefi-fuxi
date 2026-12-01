@@ -1,23 +1,11 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
-// Xiaomi 13 (fuxi), 12 GB, OS3.0.309.0.WMCCNXM slot b.
-// Use xbl_config_b's wider PIL and TZ reservations and retain RSRV2/3.
-// Add the UEFI Log descriptor present only in uefi_b's platform table.
-// Android entry FDT SHA-256:
-// b059dc5483af31b8a2ccb07d2631345ebb4ca9ee51d0dbc77c1c7f45451469e7
-// Static first-stage map. SEC sorts these entries in place.
-// Preserve fixed DT reservations at EFI page granularity. NoMap and the
-// stock dynamic TZ envelope get reserved HOBs without an MMU mapping.
-// Unlisted RAM and Android dynamic pool requests do not supply free pages.
-// The in-place FV occupies the verified slot inside the ABL-loaded Image.
+// Xiaomi 13 (fuxi), 12 GB, SM8550.
+// Static first-stage memory map. SEC sorts these entries in place.
+// Preserves fixed DT reservations at EFI page granularity and exposes the
+// verified 1 GiB high DRAM window for DarwinBoot/XNU.
 #include <Library/MemoryMapLib.h>
 
 STATIC EFI_MEMORY_REGION_DESCRIPTOR mFuxiRegions[] = {
-#ifdef FUXI_SHELL_EXPORT
-  {"BootShim",   0xA8000000, 0x00001000, AddMem, SYS_MEM, SYS_MEM_CAP, Reserv, WRITE_BACK_XN},
-  {"UEFI FD",    0xA8001000, 0x00300000, AddMem, SYS_MEM, SYS_MEM_CAP, Reserv, WRITE_BACK},
-  {"Image data", 0xA8301000, 0x000FF000, AddMem, SYS_MEM, SYS_MEM_CAP, Reserv, WRITE_BACK},
-  {"DXE Heap",   0xA8400000, 0x02000000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv,   WRITE_BACK},
-#else
   // Name, physical base, size, HOB policy, resource, capabilities, EFI type, ARM attributes
   {"IPC_ROUTER_TOP",                  0x00400000, 0x00100000, AddDev, MMAP_IO, UNCACHEABLE, MmIO, NS_DEVICE},
   {"SECURITY CONTROL",                0x00780000, 0x00007000, AddDev, MMAP_IO, UNCACHEABLE, MmIO, NS_DEVICE},
@@ -65,6 +53,9 @@ STATIC EFI_MEMORY_REGION_DESCRIPTOR mFuxiRegions[] = {
   {"Kernel",                          0xA8301000, 0x0FCFF000, AddMem, SYS_MEM, SYS_MEM_CAP, Reserv, WRITE_BACK_XN},
   {"Display Reserved",                0xB8000000, 0x02B00000, AddMem, MEM_RES, SYS_MEM_CAP, Reserv, WRITE_THROUGH_XN},
   {"DXE Heap",                        0xBAB00000, 0x0D1C0000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv, WRITE_BACK_XN},
+  // High DRAM window verified on Xiaomi 13 (fuxi) 12 GB (OS3.0.310.0.WMCCNXM).
+  // Supplies a 2 MiB-aligned contiguous 1 GiB window for DarwinBoot/XNU.
+  {"DRAM bank 1",                     0x900000000, 0x40200000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv, WRITE_BACK_XN},
   {"mpss_dsm_region",                 0xD4D00000, 0x03300000, HobOnlyNoCacheSetting, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
   {"xbl_sc_region",                   0xD8100000, 0x00040000, HobOnlyNoCacheSetting, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
   {"cpucp_fw_region",                 0xD8140000, 0x001C0000, HobOnlyNoCacheSetting, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
@@ -73,7 +64,6 @@ STATIC EFI_MEMORY_REGION_DESCRIPTOR mFuxiRegions[] = {
   {"hwfence-shmem",                   0xE6440000, 0x002DD000, HobOnlyNoCacheSetting, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
   {"RSRV3",                           0xEEB00000, 0x04B00000, AddMem, MEM_RES, SYS_MEM_CAP, Reserv, WRITE_BACK_XN},
   {"NOMAP",                           0xFF800000, 0x00800000, HobOnlyNoCacheSetting, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
-#endif
 };
 
 STATIC_ASSERT (ARRAY_SIZE (mFuxiRegions) < MAX_ARM_MEMORY_REGION_DESCRIPTOR_COUNT,
