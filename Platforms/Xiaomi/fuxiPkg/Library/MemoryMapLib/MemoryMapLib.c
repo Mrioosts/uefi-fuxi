@@ -2,7 +2,7 @@
 // Xiaomi 13 (fuxi), 12 GB, SM8550.
 // Static first-stage memory map. SEC sorts these entries in place.
 // Preserves fixed DT reservations at EFI page granularity and exposes the
-// verified 1 GiB high DRAM window for DarwinBoot/XNU.
+// verified 4 GiB high DRAM window for DarwinBoot/XNU.
 #include <Library/MemoryMapLib.h>
 
 STATIC EFI_MEMORY_REGION_DESCRIPTOR mFuxiRegions[] = {
@@ -53,9 +53,10 @@ STATIC EFI_MEMORY_REGION_DESCRIPTOR mFuxiRegions[] = {
   {"Kernel",                          0xA8301000, 0x0FCFF000, AddMem, SYS_MEM, SYS_MEM_CAP, Reserv, WRITE_BACK_XN},
   {"Display Reserved",                0xB8000000, 0x02B00000, AddMem, MEM_RES, SYS_MEM_CAP, Reserv, WRITE_THROUGH_XN},
   {"DXE Heap",                        0xBAB00000, 0x0D1C0000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv, WRITE_BACK_XN},
-  // High DRAM window verified on Xiaomi 13 (fuxi) 12 GB (OS3.0.310.0.WMCCNXM).
-  // Supplies a 2 MiB-aligned contiguous 1 GiB window for DarwinBoot/XNU.
-  {"DRAM bank 1",                     0x900000000, 0x40200000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv, WRITE_BACK_XN},
+  // High DRAM window verified on Xiaomi 13 (fuxi) 12 GB (OS3.0.310.0.WMCCNXM,
+  // contiguous banks 0x8c0000000..0xb00000000). Supplies a 2 MiB-aligned
+  // contiguous 4 GiB window for DarwinBoot/XNU (including the 512 MiB Data RAM disk).
+  {"DRAM bank 1",                     0x900000000, 0x100200000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv, WRITE_BACK_XN},
   {"mpss_dsm_region",                 0xD4D00000, 0x03300000, HobOnlyNoCacheSetting, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
   {"xbl_sc_region",                   0xD8100000, 0x00040000, HobOnlyNoCacheSetting, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
   {"cpucp_fw_region",                 0xD8140000, 0x001C0000, HobOnlyNoCacheSetting, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
