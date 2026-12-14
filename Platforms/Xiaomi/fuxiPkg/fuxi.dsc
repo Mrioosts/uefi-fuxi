@@ -103,4 +103,5 @@
   UniXNUPkg/Driver/UniXNUDxe/UniXNUDxe.inf
   UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.inf
   fuxiPkg/Drivers/FuxiPayloadRamDiskDxe/FuxiPayloadRamDiskDxe.inf
+  fuxiPkg/Drivers/FuxiKeyInputDxe/FuxiKeyInputDxe.inf
   DarwinBootPkg/Driver/DarwinBoot.inf
