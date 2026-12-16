@@ -74,9 +74,11 @@
   INF MdeModulePkg/Universal/PrintDxe/PrintDxe.inf
   INF MdeModulePkg/Universal/Console/ConPlatformDxe/ConPlatformDxe.inf
   INF MdeModulePkg/Universal/Console/ConSplitterDxe/ConSplitterDxe.inf
+!if $(FUXI_VENDOR_HW) == 0
   # Power/volume keys as console input while FUXI_VENDOR_HW = 0: the stock
   # ButtonsDxe needs the vendor PMIC stack, this reads the same PMIC registers.
   INF fuxiPkg/Drivers/FuxiKeyInputDxe/FuxiKeyInputDxe.inf
+!endif
   INF MdeModulePkg/Universal/Console/GraphicsConsoleDxe/GraphicsConsoleDxe.inf
 
 !if $(FUXI_VENDOR_HW) == 1

@@ -183,56 +183,82 @@ AddToConIn (
   VOID
   )
 {
-  EFI_STATUS  Status;
-  UINTN       OldSize, OurSize, NewSize;
-  UINT32      Attributes;
-  UINT8       *Old, *New;
+  EFI_STATUS                Status;
+  UINTN                     OldSize, OurSize, InstSize;
+  UINT32                    Attributes;
+  EFI_DEVICE_PATH_PROTOCOL  *Old, *Cursor, *Instance, *Updated;
 
   OurSize = GetDevicePathSize ((EFI_DEVICE_PATH_PROTOCOL *)&mPath);
   OldSize = 0;
   Status  = gRT->GetVariable (EFI_CON_IN_VARIABLE_NAME, &gEfiGlobalVariableGuid, &Attributes, &OldSize, NULL);
   if (Status == EFI_NOT_FOUND) {
-    return gRT->SetVariable (EFI_CON_IN_VARIABLE_NAME, &gEfiGlobalVariableGuid, EFI_VARIABLE_BOOTSERVICE_ACCESS | EFI_VARIABLE_RUNTIME_ACCESS, OurSize, &mPath);
+    return gRT->SetVariable (
+                  EFI_CON_IN_VARIABLE_NAME,
+                  &gEfiGlobalVariableGuid,
+                  EFI_VARIABLE_BOOTSERVICE_ACCESS | EFI_VARIABLE_RUNTIME_ACCESS,
+                  OurSize,
+                  &mPath
+                  );
   }
 
   if (Status != EFI_BUFFER_TOO_SMALL) {
     return Status;
   }
 
-  Old = AllocatePool (OldSize + OurSize);
+  Old = AllocatePool (OldSize);
   if (Old == NULL) {
     return EFI_OUT_OF_RESOURCES;
   }
 
   Status = gRT->GetVariable (EFI_CON_IN_VARIABLE_NAME, &gEfiGlobalVariableGuid, &Attributes, &OldSize, Old);
   if (!EFI_ERROR (Status)) {
-    EFI_DEVICE_PATH_PROTOCOL  *Instance;
-    UINTN                     Offset;
+    if (!IsDevicePathValid (Old, OldSize)) {
+      FreePool (Old);
+      return gRT->SetVariable (
+                    EFI_CON_IN_VARIABLE_NAME,
+                    &gEfiGlobalVariableGuid,
+                    Attributes,
+                    OurSize,
+                    &mPath
+                    );
+    }
 
     //
-    // Already listed? Walk the instances.
+    // Already listed? Walk each device path instance cleanly.
     //
-    for (Offset = 0; Offset < OldSize;) {
-      Instance = (EFI_DEVICE_PATH_PROTOCOL *)(Old + Offset);
-      if (CompareMem (Instance, &mPath, sizeof (VENDOR_DEVICE_PATH)) == 0) {
+    Cursor = Old;
+    while (Cursor != NULL) {
+      Instance = GetNextDevicePathInstance (&Cursor, &InstSize);
+      if (Instance == NULL) {
+        break;
+      }
+
+      if ((InstSize == OurSize) && (CompareMem (Instance, &mPath, OurSize) == 0)) {
+        FreePool (Instance);
         FreePool (Old);
         return EFI_SUCCESS;
       }
 
-      Offset += GetDevicePathSize (Instance);
-      if (Offset >= OldSize) {
-        break;
-      }
+      FreePool (Instance);
     }
 
     //
-    // Append: drop the old list's end node, then our node and end.
+    // Append as a separate multi-instance entry (inserts END_INSTANCE separator).
     //
-    New     = Old;
-    NewSize = OldSize - sizeof (EFI_DEVICE_PATH_PROTOCOL);
-    CopyMem (New + NewSize, &mPath, OurSize);
-    NewSize += OurSize;
-    Status   = gRT->SetVariable (EFI_CON_IN_VARIABLE_NAME, &gEfiGlobalVariableGuid, Attributes, NewSize, New);
+    Updated = AppendDevicePathInstance (Old, (EFI_DEVICE_PATH_PROTOCOL *)&mPath);
+    if (Updated == NULL) {
+      FreePool (Old);
+      return EFI_OUT_OF_RESOURCES;
+    }
+
+    Status = gRT->SetVariable (
+                    EFI_CON_IN_VARIABLE_NAME,
+                    &gEfiGlobalVariableGuid,
+                    Attributes,
+                    GetDevicePathSize (Updated),
+                    Updated
+                    );
+    FreePool (Updated);
   }
 
   FreePool (Old);
