@@ -11,6 +11,7 @@
 - **固件地址与镜像格式**：`FD_BASE = 0xA8001000`、`FD_SIZE = 0x300000`（避开 `0xA7000000` 处的 Android `ramoops`），Android boot header v4，原地启动 shim（[InPlace.S](Platforms/Xiaomi/fuxiPkg/Tools/InPlace.S)）。
 - **显示输出**：默认 `FUXI_VENDOR_HW = 0`、`USE_CUSTOM_DISPLAY_DRIVER = 0`，不依赖闭源厂商 DXE，由 `SimpleFbDxe` 接管 ABL 留下的 `1080×2400×32` 帧缓冲（`Display Reserved` `0xB8000000`）。
 - **内存窗口**：[MemoryMapLib.c](Platforms/Xiaomi/fuxiPkg/Library/MemoryMapLib/MemoryMapLib.c) 保留原厂保留区，并开放高位 1 GiB 连续 DRAM（`0x900000000`，大小 `0x40200000`）供 DarwinBoot / XNU 使用。
+- **按键输入**：[FuxiKeyInputDxe](Platforms/Xiaomi/fuxiPkg/Drivers/FuxiKeyInputDxe/FuxiKeyInputDxe.c) 在默认的 `FUXI_VENDOR_HW = 0` 构建下直接经 SPMI PMIC 仲裁器读取电源/音量键并注册 `SimpleTextIn`：音量＋ = 上、音量－ = 下、电源 = 回车，使启动菜单可用物理按键操作（原厂 `ButtonsDxe` 依赖闭源 PMIC 栈，默认构建不含）。
 - **已集成的 UniXNU 模块**：
   - `UniXNUPkg/Application/UniXNU/UniXNU.inf`
   - `UniXNUPkg/Driver/UniXNUDxe/UniXNUDxe.inf`
